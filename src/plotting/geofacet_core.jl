@@ -4,6 +4,7 @@ Main geofacet plotting functionality for GeoFacetMakie.jl
 
 using DataFrames
 using Makie
+using Try
 
 export geofacet
 
@@ -11,6 +12,7 @@ function geofacet(
         data::D,
         region_col::R,
         plot_func;
+        missing_regions = :skip,
         grid = us_state_grid1,
         link_axes = :none,
         hide_inner_decorations = true,
@@ -42,8 +44,8 @@ function geofacet(
     end
 
     # Validate missing_regions parameter
-    if !haskey(func_kwargs, :missing_regions) || !(func_kwargs[:missing_regions] in [:skip, :empty, :error])
-        throw(ArgumentError("kwarg `func_kwargs` must contain a value for `missing_regions` equal to one of :skip, :empty, :error"))
+    if !(missing_regions in [:skip, :empty, :error])
+        throw(ArgumentError("kwarg `missing_regions` must be equal to one of :skip, :empty, :error"))
     end
 
     # Validate missing_regions parameter
@@ -84,11 +86,14 @@ function geofacet(
     end
 
     # Handle missing regions check
-    if func_kwargs[:missing_regions] == :error
-        missing_from_data = setdiff(grid_regions, data_regions)
-        if !isempty(missing_from_data)
-            missing_list = join(missing_from_data, ", ")
-            throw(ArgumentError("Missing regions in data: $missing_list"))
+    missing_from_data = setdiff(grid_regions, data_regions)
+    missing_list = join(missing_from_data, ", ")
+    missing_list_message = "Missing regions in data: $missing_list"
+    if !isempty(missing_from_data)
+        if missing_regions == :error
+            throw(ArgumentError(missing_list_message))
+        else
+            println(missing_list_message)
         end
     end
 
@@ -107,21 +112,22 @@ function geofacet(
     # Choose which grid to use for neighbor detection based on missing_regions setting
     # When missing_regions = :empty, empty axes are created so use full grid
     # When missing_regions = :skip, only data positions have axes so use data-only grid
-    neighbor_detection_grid = if func_kwargs[:missing_regions] == :empty
+    neighbor_detection_grid = if missing_regions == :empty
         grid  # Use full grid since empty axes will be created
     else
-        # Create a filtered grid containing only positions that have data
+        # Create a filtered grid containing only positions that have data in the dataset
         # This is used for neighbor detection to ensure axis decorations are only hidden
         # when there are actual neighboring plots with data
         data_entries = GridEntry[]
         for entry in grid
-            if _has_region_data(available_regions, entry.region)
+            if entry.region in data_regions
                 push!(data_entries, entry)
             end
         end
         StructArray(data_entries)
     end
 
+    regions_missing_data = String[]
     # Create axes for all grid positions
     for entry in grid
         region_code, row, col = entry
@@ -190,50 +196,43 @@ function geofacet(
             num_axes
         )
 
-        # Check if we have any data for this region, though not checking if the exact series
-        # of data required for the plot exists
-        # TODO: Update this to actually confirm if has series data
-        if _has_region_data(available_regions, region_code)
+        # Check if region exists in the data
+        # if not, early bypass
+        if region_code in data_regions
             # Get the actual data for this region
             region_data = _get_region_data(grouped_data, region_col_sym, region_code)
 
-            # Execute plot function with error handling
-            try
-                # For convenience: if only one set of kwargs, try passing them directly first
-                # This allows simpler function signatures for single-axis plots
-                if length(processed_axis_kwargs_list) == 1
-                    try
-                        plot_func(gl, region_data; func_kwargs..., processed_axis_kwargs_list[1]...)
-                    catch e
-                        # If that fails, try the explicit API (for backwards compatibility)
-                        if e isa UndefKeywordError && e.var == :processed_axis_kwargs_list
-                            plot_func(gl, region_data; func_kwargs..., processed_axis_kwargs_list = processed_axis_kwargs_list)
-                        else
-                            rethrow()
-                        end
-                    end
-                else
-                    plot_func(gl, region_data; func_kwargs..., processed_axis_kwargs_list = processed_axis_kwargs_list)
-                end
-            catch e
-                if occursin(r"InvalidAttributeError\(.*Axis, .*missing_regions", "$e")
-                    error("Make sure to include `missing_regions` as a kwarg in your plotting function definition!")
-                end
-                error("Error plotting region $region_code: $e")
+            # Execute plot function and check return value
+            plot_result = _tryplot(
+                plot_func,
+                gl,
+                region_data,
+                region_code;
+                missing_regions = missing_regions,
+                func_kwargs = func_kwargs,
+                processed_axis_kwargs_list = processed_axis_kwargs_list
+            )
+            if Try.iserr(plot_result)
+                push!(regions_missing_data, Try.unwrap_err(plot_result))
             end
-        elseif func_kwargs[:missing_regions] == :empty
-            # No data for this region
-            # Create empty axis with region label
-            # Need to pass all items in processed_axis_kwargs_list to Axis to
-            # Correctly handle hiding decorations for empty facets
-            for processed_axis_kwargs in processed_axis_kwargs_list
-                # TODO: make sure there are no axis labels or ticks for empty axes
-                ax = Axis(gl[1, 1]; title = region_code, processed_axis_kwargs...)
-            end
-        elseif func_kwargs[:missing_regions] == :skip
-            continue
         else
-            error("Region $region_code does not contain any data and `func_kwargs = (missing_regions = :error, ...)`\nTo proceed with the current data and grid, change the `missing_regions` kwarg value to one of :empty or :skip")
+            # Use the else to add in empty facet grids when missing_regions = :empty
+            _handle_regions_missing_data(
+                gl,
+                region_code;
+                missing_regions = missing_regions,
+                processed_axis_kwargs_list = processed_axis_kwargs_list
+            )
+        end
+    end
+
+    regions_missing_list = join(regions_missing_data, ", ")
+    regions_missing_list_message = "The following regions are present in the data but are missing necessary data series: $regions_missing_list"
+    if !isempty(regions_missing_data)
+        if missing_regions == :error
+            throw(ArgumentError(regions_missing_list_message))
+        else
+            println(regions_missing_list_message)
         end
     end
 

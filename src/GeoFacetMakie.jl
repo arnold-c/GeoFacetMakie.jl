@@ -49,6 +49,7 @@ include("grid_utils/grid_loader.jl")
 # Include plotting functionality
 include("plotting/data_processing.jl")
 include("plotting/axis_management.jl")
+include("./plotting/tryplot.jl")
 include("plotting/geofacet_core.jl")
 
 # Include predefined grids
