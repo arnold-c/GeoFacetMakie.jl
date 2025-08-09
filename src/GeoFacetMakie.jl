@@ -41,6 +41,7 @@ export StructArrays
 # Include type definitions
 include("types/grid_entry.jl")
 include("types/geo_grid.jl")
+include("types/geofacet_config.jl")
 
 # Include core functionality
 include("grid_utils/grid_operations.jl")
@@ -49,7 +50,13 @@ include("grid_utils/grid_loader.jl")
 # Include plotting functionality
 include("plotting/data_processing.jl")
 include("plotting/axis_management.jl")
-include("./plotting/tryplot.jl")
+include("plotting/tryplot.jl")
+include("plotting/validation.jl")
+include("plotting/region_processing.jl")
+include("plotting/axis_decoration.jl")
+include("plotting/grid_layout_management.jl")
+include("plotting/legend_management.jl")
+include("plotting/error_handling.jl")
 include("plotting/geofacet_core.jl")
 
 # Include predefined grids

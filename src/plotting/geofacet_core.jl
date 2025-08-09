@@ -1,309 +1,317 @@
 """
-Main geofacet plotting functionality for GeoFacetMakie.jl
+Refactored main orchestrator function for geofacet plotting
 """
 
 using DataFrames
 using Makie
 using Try
 
+# The modules are already included in the main module file
+
 export geofacet
 
+"""
+    geofacet(data, region_col, plot_func; kwargs...) -> Figure
+
+Create a geofacet plot with the specified data, region column, and plotting function.
+This is the main entry point for geofacet plotting functionality.
+
+# Arguments
+- `data::AbstractDataFrame`: Input data for plotting
+- `region_col::Union{String, Symbol}`: Column name containing region identifiers
+- `plot_func::Function`: User-provided plotting function with signature `(gl::GridLayout, data::AbstractDataFrame; kwargs...)`
+
+# Keyword Arguments
+- `missing_regions::Symbol = :skip`: How to handle missing regions (:skip, :empty, :error)
+- `grid::GeoGrid = us_state_grid1`: Grid layout specification
+- `link_axes::Symbol = :none`: Axis linking mode (:none, :x, :y, :both)
+- `hide_inner_decorations::Bool = true`: Whether to hide inner axis decorations
+- `title::String = ""`: Main plot title
+- `titlekwargs::NamedTuple = NamedTuple()`: Title styling options
+- `figure_kwargs::NamedTuple = NamedTuple()`: Figure creation options
+- `common_axis_kwargs::NamedTuple = NamedTuple()`: Common axis styling options
+- `axis_kwargs_list::Vector{NamedTuple} = NamedTuple[]`: Per-axis styling options
+- `legend_kwargs::NamedTuple = NamedTuple()`: Legend configuration options
+- `func_kwargs::NamedTuple = NamedTuple()`: Additional arguments passed to plot function
+- `additional_regions::Symbol = :error`: How to handle extra regions in data (:warn, :error)
+
+# Returns
+- `Figure`: Makie Figure containing the geofacet plot
+
+# Throws
+- `ArgumentError`: If validation fails and error handling is set to :error
+- `GeofacetError`: If plotting fails and cannot be handled
+
+# Examples
+```julia
+# Basic usage
+fig = geofacet(data, :state, my_plot_function)
+
+# With customization
+fig = geofacet(data, :region, my_plot_function;
+    missing_regions = :empty,
+    link_axes = :both,
+    title = "My Geofacet Plot",
+    legend_kwargs = (title = "Legend",)
+)
+```
+"""
 function geofacet(
-        data::D,
-        region_col::R,
-        plot_func;
-        missing_regions = :skip,
-        grid = us_state_grid1,
-        link_axes = :none,
-        hide_inner_decorations = true,
-        title = "",
-        titlekwargs = NamedTuple[],
-        figure_kwargs = NamedTuple(),
-        common_axis_kwargs = NamedTuple(),
-        axis_kwargs_list = NamedTuple[],
-        legend_kwargs = NamedTuple(),
-        func_kwargs = (missing_regions = :skip,),
-        additional_regions = :error
-    ) where {D <: AbstractDataFrame, R <: Union{<:AbstractString, <:Symbol}}
+    data::D,
+    region_col::R,
+    plot_func::Function;
+    missing_regions::Symbol = :skip,
+    grid::GeoGrid = us_state_grid1,
+    link_axes::Symbol = :none,
+    hide_inner_decorations::Bool = true,
+    title::String = "",
+    titlekwargs::NamedTuple = NamedTuple(),
+    figure_kwargs::NamedTuple = NamedTuple(),
+    common_axis_kwargs::NamedTuple = NamedTuple(),
+    axis_kwargs_list::Vector{NamedTuple} = NamedTuple[],
+    legend_kwargs::NamedTuple = NamedTuple(),
+    func_kwargs::NamedTuple = NamedTuple(),
+    additional_regions::Symbol = :error
+) where {D <: AbstractDataFrame, R <: Union{<:AbstractString, <:Symbol}}
 
-    # Input validation
-    if isempty(data)
-        throw(ArgumentError("Data cannot be empty"))
+    # Phase 1: Configuration and Validation
+    config_result = _create_and_validate_config(
+        data, region_col, plot_func, missing_regions, grid, link_axes,
+        hide_inner_decorations, title, titlekwargs, figure_kwargs,
+        common_axis_kwargs, axis_kwargs_list, legend_kwargs, func_kwargs, additional_regions
+    )
+    
+    if Try.iserr(config_result)
+        throw(ArgumentError(Try.unwrap_err(config_result)))
     end
-
-    # Convert region_col to Symbol if it's a string
-    region_col_sym = region_col isa String ? Symbol(region_col) : region_col
-
-    if !hasproperty(data, region_col_sym)
-        throw(ArgumentError("Column $region_col not found in data"))
+    
+    config = Try.unwrap(config_result)
+    
+    # Phase 2: Data Processing and Specification Creation
+    spec_result = _create_specification(config)
+    if Try.iserr(spec_result)
+        throw(ArgumentError(Try.unwrap_err(spec_result)))
     end
-
-    # Validate link_axes parameter
-    if !(link_axes in [:none, :x, :y, :both])
-        throw(ArgumentError("link_axes must be one of :none, :x, :y, :both"))
+    
+    spec = Try.unwrap(spec_result)
+    
+    # Phase 3: Region Processing and Validation
+    region_processing_result = process_regions(spec)
+    if Try.iserr(region_processing_result)
+        throw(ArgumentError(Try.unwrap_err(region_processing_result)))
     end
-
-    # Validate missing_regions parameter
-    if !(missing_regions in [:skip, :empty, :error])
-        throw(ArgumentError("kwarg `missing_regions` must be equal to one of :skip, :empty, :error"))
+    
+    # Phase 4: Figure and Layout Creation
+    figure_result = create_figure_and_layout(spec)
+    if Try.iserr(figure_result)
+        throw(GeofacetError(Try.unwrap_err(figure_result), nothing, :configuration))
     end
-
-    # Validate missing_regions parameter
-    if !(additional_regions in [:warn, :error])
-        throw(ArgumentError("additional_regions must be one of :warn, :error"))
+    
+    fig, grid_layout = Try.unwrap(figure_result)
+    
+    # Phase 5: Plot Generation
+    plotting_result = _generate_plots(spec, grid_layout)
+    if Try.iserr(plotting_result)
+        error_info = Try.unwrap_err(plotting_result)
+        throw(GeofacetError(error_info.message, error_info.region, :plotting, error_info.original_error))
     end
-
-
-    # Validate axis_kwargs_list parameter
-    if !isa(axis_kwargs_list, Vector{<:NamedTuple})
-        throw(ArgumentError("axis_kwargs_list must be a Vector of NamedTuples"))
+    
+    created_layouts = Try.unwrap(plotting_result)
+    
+    # Phase 6: Axis Linking
+    linking_result = manage_axis_linking(spec, created_layouts)
+    if Try.iserr(linking_result)
+        @warn "Axis linking failed: $(Try.unwrap_err(linking_result))"
     end
-
-    # Group data by region column using GroupedDataFrame directly
-    grouped_data = _prepare_grouped_data(data, region_col_sym)
-    available_regions = _get_available_regions(grouped_data, region_col_sym)
-
-    # Get grid dimensions
-    max_row, max_col = grid_dimensions(grid)
-
-    # Create figure with appropriate size
-    default_figure_kwargs = (size = (max_col * 200, max_row * 150),)
-    merged_figure_kwargs = merge(default_figure_kwargs, figure_kwargs)
-    fig = Figure(; merged_figure_kwargs...)
-
-    # Create main grid layout
-    grid_layout = fig[1, 1] = GridLayout()
-
-    # Track regions with data for return structure (backward compatibility)
-    created_gridlayouts = Dict{String, GridLayout}()
-
-    grid_regions = Set(grid.region)
-    data_regions = Set(string.(data[!, region_col_sym]))
-    n_data_regions = length(data_regions)
-
-    if length(unique(data_regions)) != n_data_regions
-        error("The number of unicode regions must be the same as the total number present in the data.\nInstead, recieved $n_data_regions, but $(length(unique(data_regions))) unique ones")
+    
+    # Phase 7: Title Addition
+    title_result = add_title_to_layout(grid_layout, spec.config.title, spec.config.titlekwargs)
+    if Try.iserr(title_result)
+        @warn "Title addition failed: $(Try.unwrap_err(title_result))"
     end
-
-    # Handle missing regions check
-    missing_from_data = setdiff(grid_regions, data_regions)
-    missing_list = join(missing_from_data, ", ")
-    missing_list_message = "Missing regions in data: $missing_list"
-    if !isempty(missing_from_data)
-        if missing_regions == :error
-            throw(ArgumentError(missing_list_message))
-        else
-            println(missing_list_message)
-        end
+    
+    # Phase 8: Legend Creation
+    legend_result = create_legend(fig, spec, grid_layout)
+    if Try.iserr(legend_result)
+        @warn "Legend creation failed: $(Try.unwrap_err(legend_result))"
     end
-
-    # Handle additional regions check
-    extra_from_data = setdiff(data_regions, grid_regions)
-    if !isempty(extra_from_data)
-        extra_list = join(extra_from_data, ", ")
-        extra_message = "Additional regions in data not present in the grid provided: $extra_list"
-        if additional_regions == :error
-            throw(ArgumentError(extra_message))
-        else
-            @warn extra_message
-        end
-    end
-
-    # Choose which grid to use for neighbor detection based on missing_regions setting
-    # When missing_regions = :empty, empty axes are created so use full grid
-    # When missing_regions = :skip, only data positions have axes so use data-only grid
-    neighbor_detection_grid = if missing_regions == :empty
-        grid  # Use full grid since empty axes will be created
-    else
-        # Create a filtered grid containing only positions that have data in the dataset
-        # This is used for neighbor detection to ensure axis decorations are only hidden
-        # when there are actual neighboring plots with data
-        data_entries = GridEntry[]
-        for entry in grid
-            if entry.region in data_regions
-                push!(data_entries, entry)
-            end
-        end
-        StructArray(data_entries)
-    end
-
-    regions_missing_data = String[]
-    # Create axes for all grid positions
-    for entry in grid
-        region_code, row, col = entry
-        # Create axis at grid position
-        gl = GridLayout(grid_layout[row, col])
-        created_gridlayouts[region_code] = gl
-
-        # Use number of axes from axis_kwargs_list, default to 1 if empty
-        num_axes = isempty(axis_kwargs_list) ? 1 : length(axis_kwargs_list)
-
-        # Calculate per-axis decoration hiding kwargs based on neighbor detection and axis linking
-        per_axis_decoration_kwargs = NamedTuple[]
-
-        for i in 1:num_axes
-            axis_decoration_kwargs = NamedTuple()
-
-            if hide_inner_decorations
-                # Only hide x-axis decorations if x-axes are linked AND there's a neighbor below
-                if (link_axes == :x || link_axes == :both) && has_neighbor_below(neighbor_detection_grid, region_code)
-                    axis_decoration_kwargs = merge(
-                        axis_decoration_kwargs, (
-                            xticksvisible = false,
-                            xticklabelsvisible = false,
-                            xlabelvisible = false,
-                        )
-                    )
-                end
-
-                # For y-axis decorations, check ylabel position for this specific axis
-                if (link_axes == :y || link_axes == :both)
-                    # First merge common and per-axis kwargs to determine ylabel position
-                    temp_kwargs = common_axis_kwargs
-                    if i <= length(axis_kwargs_list)
-                        temp_kwargs = merge(temp_kwargs, axis_kwargs_list[i])
-                    end
-
-                    yaxis_position = _get_yaxis_position(temp_kwargs)
-
-                    # Check appropriate neighbor based on ylabel position
-                    should_hide_y = if yaxis_position == :right
-                        has_neighbor_right(neighbor_detection_grid, region_code)
-                    else  # :left (default)
-                        has_neighbor_left(neighbor_detection_grid, region_code)
-                    end
-
-                    if should_hide_y
-                        axis_decoration_kwargs = merge(
-                            axis_decoration_kwargs, (
-                                yticksvisible = false,
-                                yticklabelsvisible = false,
-                                ylabelvisible = false,
-                            )
-                        )
-                    end
-                end
-            end
-
-            push!(per_axis_decoration_kwargs, axis_decoration_kwargs)
-        end
-
-        # Merge all kwargs for this region's axes
-        processed_axis_kwargs_list = _merge_axis_kwargs(
-            common_axis_kwargs,
-            axis_kwargs_list,
-            per_axis_decoration_kwargs,
-            num_axes
-        )
-
-        # Check if region exists in the data
-        # if not, early bypass
-        if region_code in data_regions
-            # Get the actual data for this region
-            region_data = _get_region_data(grouped_data, region_col_sym, region_code)
-
-            # Execute plot function and check return value
-            plot_result = _tryplot(
-                plot_func,
-                gl,
-                region_data,
-                region_code;
-                missing_regions = missing_regions,
-                func_kwargs = func_kwargs,
-                processed_axis_kwargs_list = processed_axis_kwargs_list
-            )
-            if Try.iserr(plot_result)
-                push!(regions_missing_data, Try.unwrap_err(plot_result))
-            end
-        else
-            # Use the else to add in empty facet grids when missing_regions = :empty
-            _handle_regions_missing_data(
-                gl,
-                region_code;
-                missing_regions = missing_regions,
-                processed_axis_kwargs_list = processed_axis_kwargs_list
-            )
-        end
-    end
-
-    regions_missing_list = join(regions_missing_data, ", ")
-    regions_missing_list_message = "The following regions are present in the data but are missing necessary data series: $regions_missing_list"
-    if !isempty(regions_missing_data)
-        if missing_regions == :error
-            throw(ArgumentError(regions_missing_list_message))
-        else
-            println(regions_missing_list_message)
-        end
-    end
-
-    # Apply axis linking
-    if link_axes != :none && !isempty(created_gridlayouts)
-        gl_list = collect(values(created_gridlayouts))
-        axes_by_position = collect_gl_axes_by_position(gl_list)
-
-        # Link each position's axes separately
-        for position_axes in axes_by_position
-            if !isempty(position_axes)
-                if link_axes == :x
-                    linkxaxes!(position_axes...)
-                elseif link_axes == :y
-                    linkyaxes!(position_axes...)
-                elseif link_axes == :both
-                    linkxaxes!(position_axes...)
-                    linkyaxes!(position_axes...)
-                end
-            end
-        end
-    end
-
-    if title != ""
-        Label(grid_layout[0, :], title; titlekwargs...)
-    end
-
-    # Create legend only if requested and labeled plots exist
-    if !isempty(legend_kwargs)
-        legend_title = ""
-        legend_kwargs_dict = Dict(pairs(legend_kwargs))
-        if haskey(legend_kwargs, :title)
-            legend_title = legend_kwargs[:title]
-            delete!(legend_kwargs_dict, :title)
-        end
-
-        nrows = maximum(grid.row)
-        ncols = maximum(grid.col)
-        legend_col = ncols + 1
-        legend_row = 1:nrows
-
-        if haskey(legend_kwargs, :legend_position)
-            legend_position_nt = legend_kwargs[:legend_position]
-            @assert typeof(legend_position_nt) <: Tuple
-            if !isnothing(legend_position_nt[1])
-                legend_row = legend_position_nt[1]
-            end
-            if !isnothing(legend_position_nt[2])
-                legend_col = legend_position_nt[2]
-            end
-            delete!(legend_kwargs_dict, :legend_position)
-        end
-
-        # Check if any axes have labeled plots
-        has_labeled_plots = _has_labeled_plots(fig)
-
-        if has_labeled_plots
-            Legend(grid_layout[legend_row, legend_col], fig.content[1], legend_title; legend_kwargs_dict...)
-
-            if maximum(legend_row) <= nrows
-                # Don't set to 100% otherwise axis labels can be clipped by bounding box
-                map(lr -> rowsize!(grid_layout, lr, Relative(0.98 / nrows)), 1:nrows)
-            end
-            if maximum(legend_col) <= ncols
-                # Don't set to 100% otherwise axis labels can be clipped by bounding box
-                map(lc -> colsize!(grid_layout, lc, Relative(0.98 / ncols)), 1:ncols)
-            end
-        else
-            @warn "Legend requested but no plots with labels found. Add labels to your plots using `label=\"My Label\"` parameter in plotting functions."
-        end
-    end
-
+    
     return fig
+end
+
+"""
+    _create_and_validate_config(args...)
+
+Create and validate a GeoFacetConfig from the provided arguments.
+"""
+function _create_and_validate_config(
+    data, region_col, plot_func, missing_regions, grid, link_axes,
+    hide_inner_decorations, title, titlekwargs, figure_kwargs,
+    common_axis_kwargs, axis_kwargs_list, legend_kwargs, func_kwargs, additional_regions
+)
+    try
+        config = GeoFacetConfig(
+            data, region_col, plot_func;
+            missing_regions = missing_regions,
+            grid = grid,
+            link_axes = link_axes,
+            hide_inner_decorations = hide_inner_decorations,
+            title = title,
+            titlekwargs = titlekwargs,
+            figure_kwargs = figure_kwargs,
+            common_axis_kwargs = common_axis_kwargs,
+            axis_kwargs_list = axis_kwargs_list,
+            legend_kwargs = legend_kwargs,
+            func_kwargs = func_kwargs,
+            additional_regions = additional_regions
+        )
+        
+        return validate_geofacet_config(config)
+    catch e
+        return Try.Err("Configuration creation failed: $(string(e))")
+    end
+end
+
+"""
+    _create_specification(config::GeoFacetConfig)
+
+Create a GeoFacetSpec from a validated configuration.
+"""
+function _create_specification(config::GeoFacetConfig)
+    try
+        spec = GeoFacetSpec(config)
+        return Try.Ok(spec)
+    catch e
+        return Try.Err("Specification creation failed: $(string(e))")
+    end
+end
+
+"""
+    _generate_plots(spec::GeoFacetSpec, grid_layout::GridLayout)
+
+Generate all plots for the geofacet based on the specification.
+"""
+function _generate_plots(spec::GeoFacetSpec, grid_layout::GridLayout)
+    created_layouts = Dict{String, GridLayout}()
+    failed_regions = GeofacetError[]
+    
+    # Process each grid position
+    for entry in spec.config.grid
+        region_code, row, col = entry.region, entry.row, entry.col
+        
+        # Create region layout
+        layout_result = create_region_layout(grid_layout, row, col)
+        if Try.iserr(layout_result)
+            error = handle_region_error(region_code, Exception(Try.unwrap_err(layout_result)), :plotting)
+            push!(failed_regions, error)
+            continue
+        end
+        
+        region_layout = Try.unwrap(layout_result)
+        created_layouts[region_code] = region_layout
+        
+        # Calculate axis decorations
+        decoration_kwargs_list = calculate_axis_decorations(spec, region_code)
+        
+        # Merge all axis kwargs
+        processed_axis_kwargs_list = _merge_all_axis_kwargs(spec, decoration_kwargs_list)
+        
+        # Generate plot for this region
+        plot_result = _generate_region_plot(spec, region_layout, region_code, processed_axis_kwargs_list)
+        if Try.iserr(plot_result)
+            push!(failed_regions, Try.unwrap_err(plot_result))
+        end
+    end
+    
+    # Handle failed regions based on configuration
+    if !isempty(failed_regions)
+        error_message = format_error_message(failed_regions, spec.config.missing_regions)
+        
+        if spec.config.missing_regions == :error
+            return Try.Err(failed_regions[1])  # Return first error for immediate failure
+        else
+            @warn error_message
+        end
+    end
+    
+    return Try.Ok(created_layouts)
+end
+
+"""
+    _generate_region_plot(spec::GeoFacetSpec, layout::GridLayout, region_code::String, processed_axis_kwargs_list::Vector{NamedTuple})
+
+Generate a plot for a specific region.
+"""
+function _generate_region_plot(spec::GeoFacetSpec, layout::GridLayout, region_code::String, processed_axis_kwargs_list::Vector{NamedTuple})
+    config = spec.config
+    
+    # Check if region has data
+    if region_code in spec.available_regions
+        # Get region data
+        region_data_result = get_region_data_safe(spec, region_code)
+        if Try.iserr(region_data_result)
+            return Try.Err(handle_region_error(region_code, Exception(Try.unwrap_err(region_data_result)), :data))
+        end
+        
+        region_data = Try.unwrap(region_data_result)
+        
+        # Execute plot function
+        plot_result = _execute_plot_function(config.plot_func, layout, region_data, region_code, processed_axis_kwargs_list, config.func_kwargs)
+        if Try.iserr(plot_result)
+            return Try.Err(Try.unwrap_err(plot_result))
+        end
+    else
+        # Handle missing region
+        missing_result = handle_missing_region(region_code, layout, config.missing_regions, processed_axis_kwargs_list)
+        if Try.iserr(missing_result)
+            return Try.Err(Try.unwrap_err(missing_result))
+        end
+    end
+    
+    return Try.Ok(nothing)
+end
+
+"""
+    _execute_plot_function(plot_func::Function, layout::GridLayout, region_data::AbstractDataFrame, region_code::String, processed_axis_kwargs_list::Vector{NamedTuple}, func_kwargs::NamedTuple)
+
+Execute the user's plot function with appropriate error handling and argument passing.
+"""
+function _execute_plot_function(plot_func::Function, layout::GridLayout, region_data::AbstractDataFrame, region_code::String, processed_axis_kwargs_list::Vector{NamedTuple}, func_kwargs::NamedTuple)
+    try
+        # Use the existing _tryplot function for backward compatibility
+        plot_result = _tryplot(
+            plot_func,
+            layout,
+            region_data,
+            region_code;
+            missing_regions = :skip,  # This is handled at a higher level now
+            func_kwargs = func_kwargs,
+            processed_axis_kwargs_list = processed_axis_kwargs_list
+        )
+        
+        if Try.iserr(plot_result)
+            error_msg = Try.unwrap_err(plot_result)
+            return Try.Err(GeofacetError("Plot function failed for region '$region_code': $error_msg", region_code, :plotting))
+        end
+        
+        return Try.Ok(Try.unwrap(plot_result))
+    catch e
+        return Try.Err(wrap_user_function_error("plot_func", e, region_code))
+    end
+end
+
+"""
+    _merge_all_axis_kwargs(spec::GeoFacetSpec, decoration_kwargs_list::Vector{NamedTuple}) -> Vector{NamedTuple}
+
+Merge common axis kwargs, per-axis kwargs, and decoration kwargs in priority order.
+"""
+function _merge_all_axis_kwargs(spec::GeoFacetSpec, decoration_kwargs_list::Vector{NamedTuple})
+    config = spec.config
+    
+    return _merge_axis_kwargs(
+        config.common_axis_kwargs,
+        config.axis_kwargs_list,
+        decoration_kwargs_list,
+        spec.num_axes
+    )
 end
