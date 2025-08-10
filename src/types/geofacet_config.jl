@@ -30,7 +30,7 @@ This centralizes all configuration options and provides validation.
 - `func_kwargs::NamedTuple`: Additional arguments passed to plot function
 - `additional_regions::Symbol`: How to handle extra regions in data (:warn, :error)
 """
-struct GeoFacetConfig{D<:AbstractDataFrame}
+struct GeoFacetConfig{D <: AbstractDataFrame}
     data::D
     region_col::Symbol
     plot_func::Function
@@ -76,27 +76,27 @@ struct GeoFacetConfig{D<:AbstractDataFrame}
     - `Try.Err{String}`: Error message if validation fails
     """
     function GeoFacetConfig(
-        data::D,
-        region_col::Union{String,Symbol},
-        plot_func::Function;
-        missing_regions::Symbol = :skip,
-        grid::GeoGrid = us_state_grid1,
-        link_axes::Symbol = :none,
-        hide_inner_decorations::Bool = true,
-        title::String = "",
-        titlekwargs::NamedTuple = NamedTuple(),
-        figure_kwargs::NamedTuple = NamedTuple(),
-        common_axis_kwargs::NamedTuple = NamedTuple(),
-        axis_kwargs_list::Vector{NamedTuple} = NamedTuple[],
-        legend_kwargs::NamedTuple = NamedTuple(),
-        func_kwargs::NamedTuple = NamedTuple(),
-        additional_regions::Symbol = :error
-    ) where {D<:AbstractDataFrame}
-        
+            data::D,
+            region_col::Union{String, Symbol},
+            plot_func::Function;
+            missing_regions::Symbol = :skip,
+            grid::GeoGrid,
+            link_axes::Symbol = :none,
+            hide_inner_decorations::Bool = true,
+            title::String = "",
+            titlekwargs::NamedTuple = NamedTuple(),
+            figure_kwargs::NamedTuple = NamedTuple(),
+            common_axis_kwargs::NamedTuple = NamedTuple(),
+            axis_kwargs_list::Vector{NamedTuple} = NamedTuple[],
+            legend_kwargs::NamedTuple = NamedTuple(),
+            func_kwargs::NamedTuple = NamedTuple(),
+            additional_regions::Symbol = :error
+        ) where {D <: AbstractDataFrame}
+
         # Convert region_col to Symbol
         region_col_sym = region_col isa String ? Symbol(region_col) : region_col
-        
-        new{D}(
+
+        return new{D}(
             data,
             region_col_sym,
             plot_func,
@@ -134,7 +134,7 @@ This represents the validated and processed configuration ready for plotting.
 - `max_col::Int`: Maximum column in grid
 - `num_axes::Int`: Number of axes per facet
 """
-struct GeoFacetSpec{D<:AbstractDataFrame}
+struct GeoFacetSpec{D <: AbstractDataFrame}
     config::GeoFacetConfig{D}
     grouped_data::GroupedDataFrame
     available_regions::Set{String}
@@ -158,16 +158,16 @@ struct GeoFacetSpec{D<:AbstractDataFrame}
     # Returns
     - `GeoFacetSpec`: Processed specification ready for plotting
     """
-    function GeoFacetSpec(config::GeoFacetConfig{D}) where {D<:AbstractDataFrame}
+    function GeoFacetSpec(config::GeoFacetConfig{D}) where {D <: AbstractDataFrame}
         # Process data
         grouped_data = groupby(config.data, config.region_col)
         available_regions = Set(string.(config.data[!, config.region_col]))
         grid_regions = Set(config.grid.region)
-        
+
         # Calculate region differences
         missing_from_data = setdiff(grid_regions, available_regions)
         extra_from_data = setdiff(available_regions, grid_regions)
-        
+
         # Determine neighbor detection grid
         neighbor_detection_grid = if config.missing_regions == :empty
             config.grid  # Use full grid since empty axes will be created
@@ -181,14 +181,14 @@ struct GeoFacetSpec{D<:AbstractDataFrame}
             end
             StructArray(data_entries)
         end
-        
+
         # Get grid dimensions
         max_row, max_col = grid_dimensions(config.grid)
-        
+
         # Determine number of axes
         num_axes = isempty(config.axis_kwargs_list) ? 1 : length(config.axis_kwargs_list)
-        
-        new{D}(
+
+        return new{D}(
             config,
             grouped_data,
             available_regions,
@@ -202,3 +202,4 @@ struct GeoFacetSpec{D<:AbstractDataFrame}
         )
     end
 end
+

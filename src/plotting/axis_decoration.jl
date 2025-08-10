@@ -223,16 +223,6 @@ Apply decoration overrides to a list of axis kwargs.
 - `Vector{NamedTuple}`: Merged kwargs with decoration overrides applied
 """
 function apply_decoration_overrides(axis_kwargs_list::Vector{NamedTuple}, decoration_kwargs_list::Vector{NamedTuple})
-    max_length = max(length(axis_kwargs_list), length(decoration_kwargs_list))
-    result = NamedTuple[]
-    
-    for i in 1:max_length
-        base_kwargs = i <= length(axis_kwargs_list) ? axis_kwargs_list[i] : NamedTuple()
-        decoration_kwargs = i <= length(decoration_kwargs_list) ? decoration_kwargs_list[i] : NamedTuple()
-        
-        merged_kwargs = merge_decoration_kwargs(base_kwargs, decoration_kwargs)
-        push!(result, merged_kwargs)
-    end
-    
-    return result
+    # Use shared kwargs utility for element-wise merging
+    return merge_kwargs_lists(axis_kwargs_list, decoration_kwargs_list)
 end

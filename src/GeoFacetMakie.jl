@@ -44,10 +44,13 @@ include("types/geo_grid.jl")
 include("types/geofacet_config.jl")
 
 # Include core functionality
+include("grid_utils/validation_utils.jl")
+include("grid_utils/error_handling_utils.jl")
 include("grid_utils/grid_operations.jl")
 include("grid_utils/grid_loader.jl")
 
 # Include plotting functionality
+include("plotting/kwargs_utils.jl")
 include("plotting/data_processing.jl")
 include("plotting/axis_management.jl")
 include("plotting/tryplot.jl")

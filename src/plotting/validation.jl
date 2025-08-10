@@ -21,17 +21,17 @@ Validates all configuration parameters and data consistency.
 - `Try.Err{String}`: Error message describing validation failure
 """
 function validate_geofacet_config(config::GeoFacetConfig)
-    # Validate data
+    # Validate data using standardized error handling
     data_result = validate_data(config.data)
-    Try.iserr(data_result) && return data_result
+    @unwrap_or_return data_result
     
     # Validate region column
     region_result = validate_region_column(config.data, config.region_col)
-    Try.iserr(region_result) && return region_result
+    @unwrap_or_return region_result
     
     # Validate parameters
     params_result = validate_parameters(config)
-    Try.iserr(params_result) && return params_result
+    @unwrap_or_return params_result
     
     return Try.Ok(config)
 end

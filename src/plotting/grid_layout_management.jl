@@ -25,7 +25,7 @@ function create_figure_and_layout(spec::GeoFacetSpec)
     try
         # Create figure with appropriate size
         default_figure_kwargs = (size = (spec.max_col * 200, spec.max_row * 150),)
-        merged_figure_kwargs = merge(default_figure_kwargs, config.figure_kwargs)
+        merged_figure_kwargs = merge_kwargs_with_defaults(config.figure_kwargs, default_figure_kwargs)
         fig = Figure(; merged_figure_kwargs...)
         
         # Create main grid layout

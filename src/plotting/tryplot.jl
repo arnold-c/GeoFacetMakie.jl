@@ -1,8 +1,8 @@
 using Try
 
-export _tryplot, _handle_regions_missing_data
+export execute_plot_with_error_handling, handle_missing_region_data
 
-function _tryplot(
+function execute_plot_with_error_handling(
         plot_func,
         gl,
         region_data,
@@ -23,7 +23,7 @@ function _tryplot(
         if !(e isa MissingException && contains(e.msg, "Missing region data"))
             rethrow(e)
         end
-        _handle_regions_missing_data(
+        handle_missing_region_data(
             gl,
             region_code;
             missing_regions = missing_regions,
@@ -34,7 +34,7 @@ function _tryplot(
     return Try.Ok(plot_result)
 end
 
-function _handle_regions_missing_data(gl, region_code; missing_regions, processed_axis_kwargs_list)
+function handle_missing_region_data(gl, region_code; missing_regions, processed_axis_kwargs_list)
     if missing_regions == :empty
         # Region doesn't exist in data at all, create empty axis
         for processed_axis_kwargs in processed_axis_kwargs_list

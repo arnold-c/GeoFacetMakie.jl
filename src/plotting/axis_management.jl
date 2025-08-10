@@ -40,33 +40,8 @@ Creates a vector of merged NamedTuples, one for each axis to be created.
 3. `common_kwargs` - Common settings applied to all axes
 """
 function _merge_axis_kwargs(common_kwargs, per_axis_kwargs_list, per_axis_decoration_kwargs, num_axes)
-    # If no specific number of axes requested and no per-axis kwargs, default to 1
-    if num_axes == 0 && isempty(per_axis_kwargs_list)
-        num_axes = 1
-    elseif num_axes == 0
-        num_axes = length(per_axis_kwargs_list)
-    end
-
-    processed_kwargs = NamedTuple[]
-
-    for i in 1:num_axes
-        # Start with common kwargs
-        merged = common_kwargs
-
-        # Add per-axis kwargs if available
-        if i <= length(per_axis_kwargs_list)
-            merged = merge(merged, per_axis_kwargs_list[i])
-        end
-
-        # Add per-axis decoration kwargs (highest priority)
-        if i <= length(per_axis_decoration_kwargs)
-            merged = merge(merged, per_axis_decoration_kwargs[i])
-        end
-
-        push!(processed_kwargs, merged)
-    end
-
-    return processed_kwargs
+    # Use shared kwargs utility for layered merging
+    return merge_layered_kwargs(common_kwargs, per_axis_kwargs_list, per_axis_decoration_kwargs, num_axes)
 end
 
 """
