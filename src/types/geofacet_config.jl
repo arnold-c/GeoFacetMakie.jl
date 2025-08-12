@@ -46,9 +46,10 @@ struct GeoFacetConfig{D <: AbstractDataFrame}
     legend_kwargs::NamedTuple
     func_kwargs::NamedTuple
     additional_regions::Symbol
+    failed_regions::Symbol
 
     """
-        GeoFacetConfig(data, region_col, plot_func; kwargs...)
+    	GeoFacetConfig(data, region_col, plot_func; kwargs...)
 
     Create a validated GeoFacetConfig with all plotting parameters.
 
@@ -70,6 +71,7 @@ struct GeoFacetConfig{D <: AbstractDataFrame}
     - `legend_kwargs::NamedTuple = NamedTuple()`: Legend configuration options
     - `func_kwargs::NamedTuple = NamedTuple()`: Additional arguments passed to plot function
     - `additional_regions::Symbol = :error`: How to handle extra regions in data (:warn, :error)
+    - `failed_regions::Symbol = :error`: How to handle any region plots that fail (:warn, :error)
 
     # Returns
     - `Try.Ok{GeoFacetConfig}`: Valid configuration
@@ -90,7 +92,8 @@ struct GeoFacetConfig{D <: AbstractDataFrame}
             axis_kwargs_list::Vector{NamedTuple} = NamedTuple[],
             legend_kwargs::NamedTuple = NamedTuple(),
             func_kwargs::NamedTuple = NamedTuple(),
-            additional_regions::Symbol = :error
+            additional_regions::Symbol = :error,
+            failed_regions::Symbol = :error
         ) where {D <: AbstractDataFrame}
 
         # Convert region_col to Symbol
@@ -111,7 +114,8 @@ struct GeoFacetConfig{D <: AbstractDataFrame}
             axis_kwargs_list,
             legend_kwargs,
             func_kwargs,
-            additional_regions
+            additional_regions,
+            failed_regions
         )
     end
 end
@@ -160,8 +164,8 @@ struct GeoFacetSpec{D <: AbstractDataFrame}
     """
     function GeoFacetSpec(config::GeoFacetConfig{D}) where {D <: AbstractDataFrame}
         # Process data
-        grouped_data = groupby(config.data, config.region_col)
-        available_regions = Set(string.(config.data[!, config.region_col]))
+        grouped_data = _prepare_grouped_data(config.data, config.region_col)
+        available_regions = _get_available_regions(grouped_data, config.region_col)
         grid_regions = Set(config.grid.region)
 
         # Calculate region differences
@@ -202,4 +206,3 @@ struct GeoFacetSpec{D <: AbstractDataFrame}
         )
     end
 end
-

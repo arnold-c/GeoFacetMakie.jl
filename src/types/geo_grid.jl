@@ -82,4 +82,3 @@ function GeoGrid(regions::Vector{String}, rows::Vector{Int}, cols::Vector{Int}, 
         )
     )
 end
-

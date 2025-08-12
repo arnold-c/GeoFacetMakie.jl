@@ -216,4 +216,3 @@ grid = GeoGrid(
 )
 ```
 """ GeoGrid(regions::Vector{String}, rows::Vector{Int}, cols::Vector{Int}, names::Vector{String}, metadata::Vector{Dict{String, Any}})
-

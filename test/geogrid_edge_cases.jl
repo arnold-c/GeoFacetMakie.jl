@@ -39,4 +39,3 @@ end
     europe = StructArrays.StructArray(europe_entries)
     @test validate_grid(europe) == true
 end
-

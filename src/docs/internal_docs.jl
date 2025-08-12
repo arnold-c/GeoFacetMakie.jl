@@ -95,4 +95,3 @@ Recursively collect all Axis objects from a GridLayout, including nested GridLay
 Recursively collect all Axis objects from a GridLayout in grid position order.
 This ensures consistent ordering of axes across different facets.
 """ _collect_axes_recursive_ordered!
-

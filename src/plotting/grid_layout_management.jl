@@ -21,16 +21,16 @@ Create the main figure and grid layout based on the specification.
 """
 function create_figure_and_layout(spec::GeoFacetSpec)
     config = spec.config
-    
+
     try
         # Create figure with appropriate size
         default_figure_kwargs = (size = (spec.max_col * 200, spec.max_row * 150),)
         merged_figure_kwargs = merge_kwargs_with_defaults(config.figure_kwargs, default_figure_kwargs)
         fig = Figure(; merged_figure_kwargs...)
-        
+
         # Create main grid layout
         grid_layout = fig[1, 1] = GridLayout()
-        
+
         return Try.Ok((fig, grid_layout))
     catch e
         return Try.Err("Failed to create figure and layout: $(string(e))")
@@ -75,22 +75,22 @@ Apply axis linking across all created layouts based on configuration.
 """
 function manage_axis_linking(spec::GeoFacetSpec, created_layouts::Dict{String, GridLayout})
     config = spec.config
-    
+
     if config.link_axes == :none || isempty(created_layouts)
         return Try.Ok(nothing)
     end
-    
+
     try
         gl_list = collect(values(created_layouts))
         axes_by_position = collect_axes_for_linking(gl_list)
-        
+
         # Link each position's axes separately
         for position_axes in axes_by_position
             if !isempty(position_axes)
                 _apply_axis_linking(config.link_axes, position_axes)
             end
         end
-        
+
         return Try.Ok(nothing)
     catch e
         return Try.Err("Failed to apply axis linking: $(string(e))")
@@ -152,14 +152,14 @@ Set up all axes for a specific region with the given kwargs.
 """
 function setup_region_axes(spec::GeoFacetSpec, layout::GridLayout, region_code::String, processed_axis_kwargs_list::Vector{NamedTuple})
     axes = Axis[]
-    
+
     try
         for (i, axis_kwargs) in enumerate(processed_axis_kwargs_list)
             # Create axis at appropriate position in the region layout
             ax = Axis(layout[1, i]; axis_kwargs...)
             push!(axes, ax)
         end
-        
+
         return Try.Ok(axes)
     catch e
         return Try.Err("Failed to setup axes for region '$region_code': $(string(e))")
@@ -201,10 +201,10 @@ Calculate the optimal size for the grid layout based on the grid dimensions.
 function calculate_grid_layout_size(spec::GeoFacetSpec)
     base_width = 200
     base_height = 150
-    
+
     width = spec.max_col * base_width
     height = spec.max_row * base_height
-    
+
     return (width, height)
 end
 
@@ -226,7 +226,7 @@ function add_title_to_layout(grid_layout::GridLayout, title::String, title_kwarg
     if isempty(title)
         return Try.Ok(nothing)
     end
-    
+
     try
         Label(grid_layout[0, :], title; title_kwargs...)
         return Try.Ok(nothing)
@@ -248,10 +248,10 @@ Create an organized list of (region, row, col) tuples for processing.
 """
 function organize_grid_positions(spec::GeoFacetSpec)
     positions = Tuple{String, Int, Int}[]
-    
+
     for entry in spec.config.grid
         push!(positions, (entry.region, entry.row, entry.col))
     end
-    
+
     return positions
 end

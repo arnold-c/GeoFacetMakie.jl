@@ -8,7 +8,7 @@ As seen in the [Quickstart](../quickstart.md) guide, you can get going pretty qu
 
 This tutorial demonstrates the core patterns for creating geofaceted visualizations, from simple bar charts to complex time series plots. Each example builds on the previous one, showing different configuration options and best practices.
 
-## Example 1 - setting up a basic plot
+## Example 1 - Setting up a Basic Plot
 
 !!! info
     Population bar chart
@@ -239,7 +239,6 @@ error_data = DataFrame(
     value = [1, 2, 3, 4, 5]
 )
 
-# This will error with a helpful message about invalid regions
 try
     geofacet(
         error_data, :state,
@@ -248,26 +247,25 @@ try
             barplot!(ax, [1], data.value, color = :orange)
             ax.title = data.state[1]
         end;
-        additional_regions = :error  # Default behavior
+        additional_regions = :error,  # Default behavior will error with a helpful message about invalid regions
+        missing_regions = :skip
     )
 catch e
-    println("Error caught: ", e.msg)
+    println("Errored with message: $e")
 end
+```
 
-# This will warn and continue with valid regions only
-fig_additional_regions_geofacet = geofacet(
+```@example
+geofacet(
     error_data, :state,
     (gl, data; missing_regions, axis_kwargs...) -> begin
         ax = Axis(gl[1, 1]; axis_kwargs...)
         barplot!(ax, [1], data.value, color = :orange)
         ax.title = data.state[1]
     end;
-    additional_regions = :warn      # Warn and continue
+    additional_regions = :warn,      # Warn and continue with valid regions
+    missing_regions = :skip
 )
-```
-
-```@example
-fig_additional_regions_geofacet
 ```
 
 ## Example 5 - Function Signature Requirements
@@ -295,7 +293,9 @@ try
 catch e
     println("Error: ", e.msg)
 end
+```
 
+```@example
 # Correct function signature includes missing_regions
 function good_plot_function!(gl, data; missing_regions, axis_kwargs...)
     ax = Axis(gl[1, 1]; axis_kwargs...)
@@ -324,4 +324,3 @@ fig_correct = geofacet(
     5. **Testing**: Create non-mutating wrapper functions to test your plotting logic first
 
 The improved validation and error handling in GeoFacetMakie helps catch common mistakes early and provides clear, actionable error messages to guide you toward the correct usage patterns.
-```

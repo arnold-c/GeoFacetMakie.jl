@@ -21,23 +21,23 @@ Calculate axis decoration hiding kwargs for a specific region based on neighbor 
 function calculate_axis_decorations(spec::GeoFacetSpec, region_code::String)
     config = spec.config
     per_axis_decoration_kwargs = NamedTuple[]
-    
+
     for i in 1:spec.num_axes
         axis_decoration_kwargs = NamedTuple()
-        
+
         if config.hide_inner_decorations
             # Calculate x-axis decoration hiding
             x_decoration_kwargs = _calculate_x_decoration_kwargs(spec, region_code)
             axis_decoration_kwargs = merge(axis_decoration_kwargs, x_decoration_kwargs)
-            
+
             # Calculate y-axis decoration hiding (depends on specific axis configuration)
             y_decoration_kwargs = _calculate_y_decoration_kwargs(spec, region_code, i)
             axis_decoration_kwargs = merge(axis_decoration_kwargs, y_decoration_kwargs)
         end
-        
+
         push!(per_axis_decoration_kwargs, axis_decoration_kwargs)
     end
-    
+
     return per_axis_decoration_kwargs
 end
 
@@ -58,7 +58,7 @@ function get_decoration_kwargs(spec::GeoFacetSpec, region_code::String, axis_ind
     if axis_index > spec.num_axes
         return NamedTuple()
     end
-    
+
     decoration_kwargs_list = calculate_axis_decorations(spec, region_code)
     return decoration_kwargs_list[axis_index]
 end
@@ -83,22 +83,22 @@ Determine which axis decorations should be visible based on neighbor presence.
 function determine_neighbor_visibility(spec::GeoFacetSpec, region_code::String)
     config = spec.config
     neighbor_grid = spec.neighbor_detection_grid
-    
+
     # Check for neighbors in all directions
     has_below = has_neighbor_below(neighbor_grid, region_code)
     has_left = has_neighbor_left(neighbor_grid, region_code)
     has_right = has_neighbor_right(neighbor_grid, region_code)
-    
+
     # Determine visibility based on linking and neighbors
     show_x_decorations = !((config.link_axes == :x || config.link_axes == :both) && has_below)
     show_y_decorations = !((config.link_axes == :y || config.link_axes == :both) && has_left)
-    
+
     return (
         show_x_decorations = show_x_decorations,
         show_y_decorations = show_y_decorations,
         has_neighbor_below = has_below,
         has_neighbor_left = has_left,
-        has_neighbor_right = has_right
+        has_neighbor_right = has_right,
     )
 end
 
@@ -117,7 +117,7 @@ Calculate x-axis decoration hiding kwargs based on neighbor detection and axis l
 function _calculate_x_decoration_kwargs(spec::GeoFacetSpec, region_code::String)
     config = spec.config
     neighbor_grid = spec.neighbor_detection_grid
-    
+
     # Only hide x-axis decorations if x-axes are linked AND there's a neighbor below
     if (config.link_axes == :x || config.link_axes == :both) && has_neighbor_below(neighbor_grid, region_code)
         return (
@@ -126,7 +126,7 @@ function _calculate_x_decoration_kwargs(spec::GeoFacetSpec, region_code::String)
             xlabelvisible = false,
         )
     end
-    
+
     return NamedTuple()
 end
 
@@ -146,21 +146,21 @@ Calculate y-axis decoration hiding kwargs based on neighbor detection, axis link
 function _calculate_y_decoration_kwargs(spec::GeoFacetSpec, region_code::String, axis_index::Int)
     config = spec.config
     neighbor_grid = spec.neighbor_detection_grid
-    
+
     if !(config.link_axes == :y || config.link_axes == :both)
         return NamedTuple()
     end
-    
+
     # Determine ylabel position for this specific axis
     yaxis_position = _get_yaxis_position_for_axis(config, axis_index)
-    
+
     # Check appropriate neighbor based on ylabel position
     should_hide_y = if yaxis_position == :right
         has_neighbor_right(neighbor_grid, region_code)
     else  # :left (default)
         has_neighbor_left(neighbor_grid, region_code)
     end
-    
+
     if should_hide_y
         return (
             yticksvisible = false,
@@ -168,7 +168,7 @@ function _calculate_y_decoration_kwargs(spec::GeoFacetSpec, region_code::String,
             ylabelvisible = false,
         )
     end
-    
+
     return NamedTuple()
 end
 
@@ -190,7 +190,7 @@ function _get_yaxis_position_for_axis(config::GeoFacetConfig, axis_index::Int)
     if axis_index <= length(config.axis_kwargs_list)
         temp_kwargs = merge(temp_kwargs, config.axis_kwargs_list[axis_index])
     end
-    
+
     return get(temp_kwargs, :yaxisposition, :left)
 end
 

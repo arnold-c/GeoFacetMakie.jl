@@ -94,4 +94,3 @@ using GeoFacetMakie
         @test isnothing(empty_data)
     end
 end
-

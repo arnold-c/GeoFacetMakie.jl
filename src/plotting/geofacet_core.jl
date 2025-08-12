@@ -71,7 +71,7 @@ function geofacet(
         axis_kwargs_list::Vector{NamedTuple} = NamedTuple[],
         legend_kwargs::NamedTuple = NamedTuple(),
         func_kwargs::NamedTuple = NamedTuple(),
-        additional_regions::Symbol = :error
+        additional_regions::Symbol = :warn
     ) where {D <: AbstractDataFrame, R <: Union{<:AbstractString, <:Symbol}}
 
     # Phase 1: Configuration and Validation
@@ -84,7 +84,7 @@ function geofacet(
     config = @unwrap_or_throw config_result ArgumentError
 
     # Phase 2: Data Processing and Specification Creation
-    spec_result = _create_specification(config)
+    spec_result = _create_and_validate_specification(config)
     spec = @unwrap_or_throw spec_result ArgumentError
 
     # Phase 3: Region Processing and Validation
@@ -153,13 +153,14 @@ end
 
 
 """
-    _create_specification(config::GeoFacetConfig)
+    _create_and_validate_specification(config::GeoFacetConfig)
 
 Create a GeoFacetSpec from a validated configuration.
 """
-function _create_specification(config::GeoFacetConfig)
+function _create_and_validate_specification(config::GeoFacetConfig)
     try
         spec = GeoFacetSpec(config)
+        Try.@? validate_region_consistency(spec)
         return Try.Ok(spec)
     catch e
         return Try.Err("Specification creation failed: $(string(e))")
@@ -205,12 +206,21 @@ function _generate_plots(spec::GeoFacetSpec, grid_layout::GridLayout)
 
     # Handle failed regions based on configuration
     if !isempty(failed_regions)
-        error_message = format_error_message(failed_regions, spec.config.missing_regions)
+        # Create detailed error summary
+        successful_regions = collect(keys(created_layouts))
+        summary = create_error_summary(successful_regions, failed_regions)
 
-        if spec.config.missing_regions == :error
-            return Try.Err(failed_regions[1])  # Return first error for immediate failure
+        # Generate base error message
+        error_message = format_error_message(failed_regions, spec.config.failed_regions)
+
+        # Add comprehensive summary with statistics and region lists
+        summary_message = format_error_summary_message(summary, failed_regions)
+        enhanced_message = "$error_message\n\n$summary_message"
+
+        if spec.config.failed_regions == :error
+            return Try.Err(enhanced_message)
         else
-            @warn error_message
+            @warn enhanced_message
         end
     end
 
@@ -258,23 +268,15 @@ Execute the user's plot function with appropriate error handling and argument pa
 """
 function _execute_plot_function(plot_func::Function, layout::GridLayout, region_data::AbstractDataFrame, region_code::String, processed_axis_kwargs_list::Vector{NamedTuple}, func_kwargs::NamedTuple)
     try
-        # Use the renamed function for better clarity
-        plot_result = execute_plot_with_error_handling(
-            plot_func,
-            layout,
-            region_data,
-            region_code;
-            missing_regions = :skip,  # This is handled at a higher level now
-            func_kwargs = func_kwargs,
-            processed_axis_kwargs_list = processed_axis_kwargs_list
-        )
-
-        if Try.iserr(plot_result)
-            error_msg = Try.unwrap_err(plot_result)
-            return Try.Err(GeofacetError("Plot function failed for region '$region_code': $error_msg", region_code, :plotting))
+        # Execute the plot function directly with proper argument handling
+        # Always include missing_regions parameter as it's required by the API
+        result = if length(processed_axis_kwargs_list) == 1
+            plot_func(layout, region_data; missing_regions = :skip, func_kwargs..., processed_axis_kwargs_list[1]...)
+        else
+            plot_func(layout, region_data; missing_regions = :skip, func_kwargs..., processed_axis_kwargs_list = processed_axis_kwargs_list)
         end
 
-        return Try.Ok(Try.unwrap(plot_result))
+        return Try.Ok(result)
     catch e
         return Try.Err(wrap_user_function_error("plot_func", e, region_code))
     end

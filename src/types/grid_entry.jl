@@ -10,7 +10,7 @@ struct GridEntry
     row::Int
     col::Int
     name::String
-    metadata::Dict{String,Any}
+    metadata::Dict{String, Any}
 
     # Backward compatible constructor (3 arguments)
     function GridEntry(region::String, row::Int, col::Int)
@@ -24,7 +24,7 @@ struct GridEntry
             throw(ArgumentError("Grid positions must be positive integers (≥ 1), got ($row, $col) for region '$region'"))
         end
 
-        return new(region, row, col, region, Dict{String,Any}())
+        return new(region, row, col, region, Dict{String, Any}())
     end
 
     # Constructor with custom name
@@ -42,11 +42,11 @@ struct GridEntry
         # Use region as name if name is empty
         display_name = isempty(strip(name)) ? region : name
 
-        return new(region, row, col, display_name, Dict{String,Any}())
+        return new(region, row, col, display_name, Dict{String, Any}())
     end
 
     # Full constructor with name and metadata
-    function GridEntry(region::String, row::Int, col::Int, name::String, metadata::Dict{String,Any})
+    function GridEntry(region::String, row::Int, col::Int, name::String, metadata::Dict{String, Any})
         # Validate region name
         if isempty(strip(region))
             throw(ArgumentError("Region names cannot be empty or whitespace-only"))

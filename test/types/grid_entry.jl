@@ -80,4 +80,3 @@ end
     empty_grid = StructArrays.StructArray(GridEntry[])
     @test grid_dimensions(empty_grid) == (0, 0)
 end
-

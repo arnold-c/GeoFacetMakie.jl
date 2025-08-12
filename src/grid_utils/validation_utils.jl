@@ -22,6 +22,7 @@ function validate_region_names(regions::Vector{String})
             throw(ArgumentError("Region names cannot be empty or whitespace-only"))
         end
     end
+    return
 end
 
 """
@@ -43,6 +44,7 @@ function validate_grid_positions(regions::Vector{String}, rows::Vector{Int}, col
             throw(ArgumentError("Grid positions must be positive integers (≥ 1), got ($row, $col) for region '$region'"))
         end
     end
+    return
 end
 
 """
@@ -62,6 +64,7 @@ function validate_grid_positions(positions::Dict{String, Tuple{Int, Int}})
             throw(ArgumentError("Grid positions must be positive integers (≥ 1), got ($row, $col) for region '$region'"))
         end
     end
+    return
 end
 
 """
@@ -84,6 +87,7 @@ function validate_no_duplicate_positions(positions::Dict{String, Tuple{Int, Int}
         end
         position_to_region[position] = region
     end
+    return
 end
 
 """
@@ -102,7 +106,7 @@ function validate_vector_lengths_equal(vectors::Vector{<:AbstractVector}; names:
     if isempty(vectors)
         return
     end
-    
+
     expected_length = length(vectors[1])
     for (i, vec) in enumerate(vectors)
         if length(vec) != expected_length
@@ -110,6 +114,7 @@ function validate_vector_lengths_equal(vectors::Vector{<:AbstractVector}; names:
             throw(ArgumentError("All input vectors must have the same length. Expected $expected_length, got $(length(vec)) for $vector_name"))
         end
     end
+    return
 end
 
 """
@@ -118,5 +123,5 @@ end
 Convenience method for validating equal lengths of multiple vectors passed as arguments.
 """
 function validate_vector_lengths_equal(vectors...; names::Vector{String} = String[])
-    validate_vector_lengths_equal(collect(vectors); names = names)
+    return validate_vector_lengths_equal(collect(vectors); names = names)
 end

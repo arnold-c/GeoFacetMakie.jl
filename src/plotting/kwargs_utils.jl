@@ -31,15 +31,15 @@ result = merge_kwargs_lists(base, override)
 function merge_kwargs_lists(base_list::Vector{NamedTuple}, override_list::Vector{NamedTuple})
     max_length = max(length(base_list), length(override_list))
     result = NamedTuple[]
-    
+
     for i in 1:max_length
         base_kwargs = i <= length(base_list) ? base_list[i] : NamedTuple()
         override_kwargs = i <= length(override_list) ? override_list[i] : NamedTuple()
-        
+
         merged_kwargs = merge(base_kwargs, override_kwargs)
         push!(result, merged_kwargs)
     end
-    
+
     return result
 end
 
@@ -70,11 +70,11 @@ result = merge_layered_kwargs(common, per_item, decoration, 3)
 ```
 """
 function merge_layered_kwargs(
-    common_kwargs::NamedTuple, 
-    per_item_kwargs_list::Vector{NamedTuple}, 
-    decoration_kwargs_list::Vector{NamedTuple}, 
-    num_items::Int
-)
+        common_kwargs::NamedTuple,
+        per_item_kwargs_list::Vector{NamedTuple},
+        decoration_kwargs_list::Vector{NamedTuple},
+        num_items::Int
+    )
     # Handle default case
     if num_items == 0 && isempty(per_item_kwargs_list)
         num_items = 1

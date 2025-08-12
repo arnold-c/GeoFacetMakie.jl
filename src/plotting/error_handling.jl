@@ -3,8 +3,9 @@ Error handling consolidation for geofacet plotting
 """
 
 using Try
+using Makie
 
-export GeofacetError, handle_plot_error, handle_region_error, collect_region_errors, format_error_message
+export GeofacetError, handle_plot_error, handle_region_error, collect_region_errors, format_error_message, format_error_summary_message, get_error_emoji
 
 """
     GeofacetError
@@ -101,18 +102,18 @@ function collect_region_errors(region_results::Vector)
 end
 
 """
-    format_error_message(errors::Vector{GeofacetError}, missing_regions::Symbol) -> String
+    format_error_message(errors::Vector{GeofacetError}, failed_regions::Symbol) -> String
 
 Format a comprehensive error message from multiple GeofacetErrors.
 
 # Arguments
 - `errors::Vector{GeofacetError}`: List of errors to format
-- `missing_regions::Symbol`: How missing regions should be handled (:skip, :empty, :error)
+- `failed_regions::Symbol`: How missing regions should be handled (:skip, :empty, :error)
 
 # Returns
 - `String`: Formatted error message
 """
-function format_error_message(errors::Vector{GeofacetError}, missing_regions::Symbol)
+function format_error_message(errors::Vector{GeofacetError}, failed_regions::Symbol)
     if isempty(errors)
         return ""
     end
@@ -150,11 +151,11 @@ function format_error_message(errors::Vector{GeofacetError}, missing_regions::Sy
 
     base_message = join(message_parts, "; ")
 
-    # Add handling instruction based on missing_regions setting
-    handling_message = if missing_regions == :error
-        "Set missing_regions=:skip to ignore failed regions, or missing_regions=:empty to create empty plots."
+    # Add handling instruction based on failed_regions setting
+    handling_message = if failed_regions == :error
+        "Set failed_regions=:warn to ignore failed regions."
     else
-        "Failed regions were $(missing_regions == :skip ? "skipped" : "replaced with empty plots")."
+        "Failed regions were $(failed_regions == :warn ? "skipped" : "replaced with empty plots")."
     end
 
     return "$base_message. $handling_message"
@@ -181,8 +182,13 @@ function handle_missing_region(region_code::String, gl::GridLayout, missing_regi
     elseif missing_regions == :empty
         try
             # Create empty axis for the region
-            for processed_axis_kwargs in processed_axis_kwargs_list
-                Axis(gl[1, 1]; title = region_code, processed_axis_kwargs...)
+            for (i, processed_axis_kwargs) in pairs(processed_axis_kwargs_list)
+                if i == 1
+                    # FIX: accept gl location as part of processed_axis_kwargs for multi-axis facets?
+                    Axis(gl[1, 1]; title = region_code, processed_axis_kwargs...)
+                else
+                    Axis(gl[1, 1]; processed_axis_kwargs...)
+                end
             end
             return Try.Ok(nothing)
         catch e
@@ -203,12 +209,13 @@ Validate error handling configuration parameters.
 # Arguments
 - `missing_regions::Symbol`: Missing regions handling mode
 - `additional_regions::Symbol`: Additional regions handling mode
+- `failed_regions::Symbol`: Handling mode for regions that fail during plotting
 
 # Returns
 - `Try.Ok{Nothing}`: Configuration is valid
 - `Try.Err{GeofacetError}`: Configuration error
 """
-function validate_error_handling_config(missing_regions::Symbol, additional_regions::Symbol)
+function validate_error_handling_config(missing_regions::Symbol, additional_regions::Symbol, failed_regions::Symbol)
     if !(missing_regions in [:skip, :empty, :error])
         error_msg = "missing_regions must be one of :skip, :empty, :error"
         return Try.Err(GeofacetError(error_msg, nothing, :configuration))
@@ -216,6 +223,11 @@ function validate_error_handling_config(missing_regions::Symbol, additional_regi
 
     if !(additional_regions in [:warn, :error])
         error_msg = "additional_regions must be one of :warn, :error"
+        return Try.Err(GeofacetError(error_msg, nothing, :configuration))
+    end
+
+    if !(failed_regions in [:warn, :error])
+        error_msg = "failed_regions must be one of :warn, :error"
         return Try.Err(GeofacetError(error_msg, nothing, :configuration))
     end
 
@@ -279,3 +291,87 @@ function create_error_summary(successful_regions::Vector{String}, failed_errors:
     )
 end
 
+"""
+    format_error_summary_message(summary::NamedTuple, failed_errors::Vector{GeofacetError}) -> String
+
+Format the error summary into a user-friendly message with statistics, breakdown, and specific failed regions.
+"""
+function format_error_summary_message(summary::NamedTuple, failed_errors::Vector{GeofacetError})
+    lines = String[]
+
+    # Overall statistics
+    push!(lines, "📊 PLOTTING SUMMARY:")
+    push!(lines, "   Success Rate: $(round(summary.success_rate, digits = 1))% ($(summary.successful_count)/$(summary.total_regions) regions)")
+
+    if summary.failed_count > 0
+        push!(lines, "   Failed Regions: $(summary.failed_count)")
+
+        # Break down errors by type with specific regions
+        if !isempty(summary.error_types)
+            push!(lines, "   Error Breakdown:")
+
+            # Group errors by type and collect regions
+            errors_by_type = Dict{Symbol, Vector{String}}()
+            for error in failed_errors
+                if !haskey(errors_by_type, error.error_type)
+                    errors_by_type[error.error_type] = String[]
+                end
+                if !isnothing(error.region)
+                    push!(errors_by_type[error.error_type], error.region)
+                end
+            end
+
+            # Display each error type with its regions
+            for (error_type, count) in sort(collect(summary.error_types), by = x -> x[2], rev = true)
+                emoji = get_error_emoji(error_type)
+                regions_for_type = get(errors_by_type, error_type, String[])
+
+                if !isempty(regions_for_type)
+                    # Limit display to avoid overwhelming output
+                    if length(regions_for_type) <= 8
+                        regions_str = join(regions_for_type, ", ")
+                        push!(lines, "     $emoji $error_type ($count): $regions_str")
+                    else
+                        # Show first few regions and indicate there are more
+                        first_regions = join(regions_for_type[1:6], ", ")
+                        remaining = length(regions_for_type) - 6
+                        push!(lines, "     $emoji $error_type ($count): $first_regions, ... (+$remaining more)")
+                    end
+                else
+                    push!(lines, "     $emoji $error_type: $count region(s)")
+                end
+            end
+        end
+
+        # Provide guidance based on success rate
+        guidance = if summary.success_rate < 50.0
+            "❌ Major issues detected. Check your data and plot function."
+        elseif summary.success_rate < 80.0
+            "⚠️  Some regions failed. Review error details above."
+        else
+            "✅ Most regions plotted successfully. Minor issues detected."
+        end
+        push!(lines, "   $guidance")
+    end
+
+    return join(lines, "\n")
+end
+
+"""
+    get_error_emoji(error_type::Symbol) -> String
+
+Get appropriate emoji for different error types.
+"""
+function get_error_emoji(error_type::Symbol)
+    return if error_type == :plotting
+        "🎨"  # plotting/visualization error
+    elseif error_type == :data
+        "📊"  # data-related error
+    elseif error_type == :validation
+        "✅"  # validation error
+    elseif error_type == :configuration
+        "⚙️"   # configuration error
+    else
+        "❓"  # unknown error type
+    end
+end
