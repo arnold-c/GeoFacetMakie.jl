@@ -7,5 +7,9 @@
 /docs/node_modules
 /docs/Manifest.toml
 /test/coverage/Manifest.toml
-docs/.vitepress/cache/**
+/docs/.vitepress/cache/**
+/docs/src/.vitepress/cache/**
+/docs/src/.vitepress/dist/**
+docs/src/.vitepress/dist
+docs/src/.vitepress/cache
 .jj/
