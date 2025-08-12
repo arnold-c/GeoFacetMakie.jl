@@ -29,6 +29,7 @@ Documenter.makedocs(
         "Home" => "index.md",
         "Installation" => "installation.md",
         "Quick Start" => "quickstart.md",
+        "Architecture" => "architecture.md",
         "Tutorials" => [
             "Basic Usage" => "tutorials/basic_usage.md",
             "Advanced Usage" => "tutorials/multiple_axis_demo.md",
@@ -47,7 +48,7 @@ Documenter.makedocs(
         :cross_references,
         :example_block,
     ],
-
+    clean = false,
 )
 
 # Some setup is needed for documentation deployment, see “Hosting Documentation” and
