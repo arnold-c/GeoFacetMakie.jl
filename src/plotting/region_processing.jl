@@ -21,31 +21,31 @@ Process and validate region coverage, issuing appropriate warnings or errors.
 """
 function process_regions(spec::GeoFacetSpec)
     config = spec.config
-    
+
     # Handle missing regions
     if !isempty(spec.missing_from_data)
         missing_list = join(spec.missing_from_data, ", ")
         message = "Missing regions in data: $missing_list"
-        
+
         if config.missing_regions == :error
             return Try.Err(message)
         else
-            @info message
+            @warn message
         end
     end
-    
+
     # Handle additional regions
     if !isempty(spec.extra_from_data)
         extra_list = join(spec.extra_from_data, ", ")
         message = "Additional regions in data not present in grid: $extra_list"
-        
+
         if config.additional_regions == :error
             return Try.Err(message)
         else
             @warn message
         end
     end
-    
+
     return Try.Ok(nothing)
 end
 
@@ -73,16 +73,16 @@ function analyze_region_coverage(spec::GeoFacetSpec)
     matched_regions = length(intersect(spec.grid_regions, spec.available_regions))
     missing_from_data = length(spec.missing_from_data)
     extra_in_data = length(spec.extra_from_data)
-    
+
     coverage_percentage = total_grid_regions > 0 ? (matched_regions / total_grid_regions) * 100.0 : 0.0
-    
+
     return (
         total_grid_regions = total_grid_regions,
         total_data_regions = total_data_regions,
         matched_regions = matched_regions,
         missing_from_data = missing_from_data,
         extra_in_data = extra_in_data,
-        coverage_percentage = coverage_percentage
+        coverage_percentage = coverage_percentage,
     )
 end
 
@@ -103,7 +103,7 @@ function get_region_data_safe(spec::GeoFacetSpec, region_code::String)
     if !(region_code in spec.available_regions)
         return Try.Err("Region '$region_code' not found in data")
     end
-    
+
     try
         # Case-insensitive lookup
         for (key, group) in pairs(spec.grouped_data)
@@ -111,7 +111,7 @@ function get_region_data_safe(spec::GeoFacetSpec, region_code::String)
                 return Try.Ok(group)
             end
         end
-        
+
         return Try.Err("Region '$region_code' data could not be retrieved")
     catch e
         return Try.Err("Error retrieving data for region '$region_code': $(string(e))")
@@ -131,11 +131,11 @@ Create a mapping from region codes to grid positions for efficient lookup.
 """
 function prepare_region_mapping(spec::GeoFacetSpec)
     mapping = Dict{String, Tuple{Int, Int}}()
-    
+
     for entry in spec.config.grid
         mapping[entry.region] = (entry.row, entry.col)
     end
-    
+
     return mapping
 end
 
@@ -185,15 +185,16 @@ Validate that a region has complete data required for plotting.
 function validate_region_data_completeness(spec::GeoFacetSpec, region_code::String)
     region_data_result = get_region_data_safe(spec, region_code)
     Try.iserr(region_data_result) && return region_data_result
-    
+
     region_data = Try.unwrap(region_data_result)
-    
+
     if nrow(region_data) == 0
         return Try.Err("Region '$region_code' has no data rows")
     end
-    
+
     # Check for all missing values in critical columns (if any specific validation needed)
     # This can be extended based on specific requirements
-    
+
     return Try.Ok(true)
 end
+

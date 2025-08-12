@@ -22,9 +22,9 @@ struct GeofacetError <: Exception
     region::Union{String, Nothing}
     error_type::Symbol
     original_error::Union{Exception, Nothing}
-    
+
     function GeofacetError(message::String, region::Union{String, Nothing} = nothing, error_type::Symbol = :general, original_error::Union{Exception, Nothing} = nothing)
-        new(message, region, error_type, original_error)
+        return new(message, region, error_type, original_error)
     end
 end
 
@@ -87,7 +87,7 @@ Collect and separate successful regions from failed regions.
 function collect_region_errors(region_results::Vector)
     successful_regions = String[]
     failed_errors = GeofacetError[]
-    
+
     for result in region_results
         if Try.isok(result)
             # Assuming the successful result contains region code
@@ -96,7 +96,7 @@ function collect_region_errors(region_results::Vector)
             push!(failed_errors, Try.unwrap_err(result))
         end
     end
-    
+
     return (successful_regions, failed_errors)
 end
 
@@ -116,47 +116,47 @@ function format_error_message(errors::Vector{GeofacetError}, missing_regions::Sy
     if isempty(errors)
         return ""
     end
-    
+
     # Group errors by type
     plotting_errors = filter(e -> e.error_type == :plotting, errors)
     validation_errors = filter(e -> e.error_type == :validation, errors)
     data_errors = filter(e -> e.error_type == :data, errors)
     config_errors = filter(e -> e.error_type == :configuration, errors)
     other_errors = filter(e -> !(e.error_type in [:plotting, :validation, :data, :configuration]), errors)
-    
+
     message_parts = String[]
-    
+
     if !isempty(plotting_errors)
         regions = [e.region for e in plotting_errors if !isnothing(e.region)]
         push!(message_parts, "Plotting failed for regions: $(join(regions, ", "))")
     end
-    
+
     if !isempty(validation_errors)
         push!(message_parts, "Validation errors: $(length(validation_errors)) issues found")
     end
-    
+
     if !isempty(data_errors)
         regions = [e.region for e in data_errors if !isnothing(e.region)]
         push!(message_parts, "Data errors in regions: $(join(regions, ", "))")
     end
-    
+
     if !isempty(config_errors)
         push!(message_parts, "Configuration errors: $(length(config_errors)) issues found")
     end
-    
+
     if !isempty(other_errors)
         push!(message_parts, "Other errors: $(length(other_errors)) issues found")
     end
-    
+
     base_message = join(message_parts, "; ")
-    
+
     # Add handling instruction based on missing_regions setting
     handling_message = if missing_regions == :error
         "Set missing_regions=:skip to ignore failed regions, or missing_regions=:empty to create empty plots."
     else
         "Failed regions were $(missing_regions == :skip ? "skipped" : "replaced with empty plots")."
     end
-    
+
     return "$base_message. $handling_message"
 end
 
@@ -213,12 +213,12 @@ function validate_error_handling_config(missing_regions::Symbol, additional_regi
         error_msg = "missing_regions must be one of :skip, :empty, :error"
         return Try.Err(GeofacetError(error_msg, nothing, :configuration))
     end
-    
+
     if !(additional_regions in [:warn, :error])
         error_msg = "additional_regions must be one of :warn, :error"
         return Try.Err(GeofacetError(error_msg, nothing, :configuration))
     end
-    
+
     return Try.Ok(nothing)
 end
 
@@ -263,18 +263,19 @@ function create_error_summary(successful_regions::Vector{String}, failed_errors:
     successful_count = length(successful_regions)
     failed_count = length(failed_errors)
     success_rate = total_regions > 0 ? (successful_count / total_regions) * 100.0 : 0.0
-    
+
     # Count errors by type
     error_types = Dict{Symbol, Int}()
     for error in failed_errors
         error_types[error.error_type] = get(error_types, error.error_type, 0) + 1
     end
-    
+
     return (
         total_regions = total_regions,
         successful_count = successful_count,
         failed_count = failed_count,
         success_rate = success_rate,
-        error_types = error_types
+        error_types = error_types,
     )
 end
+

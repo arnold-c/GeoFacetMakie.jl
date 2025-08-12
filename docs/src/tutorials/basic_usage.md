@@ -5,7 +5,8 @@ ShareDefaultModule = true
 ```
 
 As seen in the [Quickstart](../quickstart.md) guide, you can get going pretty quickly with an understanding of [DataFrames.jl](https://dataframes.juliadata.org/stable/) and [Makie.jl](https://docs.makie.org/stable/).
-Let's walk through a couple of relatively simple examples.
+
+This tutorial demonstrates the core patterns for creating geofaceted visualizations, from simple bar charts to complex time series plots. Each example builds on the previous one, showing different configuration options and best practices.
 
 ## Example 1 - setting up a basic plot
 
@@ -46,8 +47,11 @@ sample_data = DataFrame(
 )
 ```
 
-When creating the plotting function, you need to create a mutating version.
-You may want to create a wrapper that creates the figure and then passes it to your mutating version, to confirm that everything plots as you intend with a test subset of the data.
+When creating the plotting function, you need to create a mutating version that accepts a `GridLayout` as its first argument.
+The function should also accept a `missing_regions` keyword argument to handle cases where data might be missing for certain regions.
+
+!!! tip "Testing Your Plot Function"
+    Create a non-mutating wrapper function to test your plotting logic with a subset of data before using it in `geofacet()`.
 
 ```@example
 function barplot_fn!(
@@ -103,12 +107,13 @@ fig_barplot
 ```
 
 ```@example
-# Now works with new API
+# Create the geofaceted plot
 fig_barplot_geofacet = geofacet(
     sample_data,
     :state,
     barplot_fn!;
-    link_axes = :both,
+    missing_regions = :skip,           # How to handle missing regions
+    link_axes = :both,                 # Link both x and y axes
     figure_kwargs = (size = (1200, 800),),
     common_axis_kwargs = (
         titlesize = 14,
@@ -118,26 +123,23 @@ fig_barplot_geofacet = geofacet(
         xticklabelsvisible = false,
         limits = (nothing, (0, 60))
     ),
-    func_kwargs = ( # pass kwargs to the plotting function here
-        missing_regions = :skip,
+    func_kwargs = (                    # Arguments passed to your plot function
         color = :coral,
     )
 )
 fig_barplot_geofacet
 ```
 
-## Example 2 - linking axes
+## Example 2 - Linking Axes with Anonymous Functions
 
 !!! info
-    GDP vs Unemployment
+    GDP vs Unemployment scatter plot with linked axes
 
-!!! note
-    It is also possible to specify the plotting function with an anonymous function
-
-
-Now let's link axes on a scatter plot.
-Because we are dealing with larger numbers, to make the x axis tick labels clearer, let's add some rotation.
-We'll also set the `geofacet()` kwarg `hide_inner_decorations = false` to plot all axis ticks and labels on each facet, not just those without a neighbor.
+This example demonstrates:
+- Using anonymous functions for simple plotting logic
+- Linking axes across facets for easy comparison
+- Customizing axis decorations and labels
+- Rotating tick labels for better readability
 
 ```@example
 fig_linked_axes_geofacet = geofacet(
@@ -149,23 +151,29 @@ fig_linked_axes_geofacet = geofacet(
             color = :coral, markersize = 12
         )
         ax.title = data.state[1]
-    end,
-    link_axes = :both,  # Link both x and y axes
+    end;
+    missing_regions = :skip,
+    link_axes = :both,                    # Link both x and y axes for comparison
+    hide_inner_decorations = false,       # Show all axis decorations
     figure_kwargs = (size = (1800, 1200),),
     common_axis_kwargs = (
         xlabel = "GDP per capita (\$)",
         ylabel = "Unemployment (%)",
-        xticklabelrotation = pi / 4,
-    ),
-    hide_inner_decorations = false
+        xticklabelrotation = pi / 4,      # Rotate labels for readability
+    )
 )
 fig_linked_axes_geofacet
 ```
 
-## Example 3 - time series
+## Example 3 - Time Series with Missing Data Handling
 
 !!! info
-    Population growth time series, and plot all facets, regardless of whether they contain time series data
+    Population growth time series demonstrating missing region handling
+
+This example shows:
+- Creating time series data for a subset of states
+- Using `missing_regions = :empty` to show empty plots for states without data
+- Linking axes to compare trends across states
 
 ```@example
 # Create time series data
@@ -200,8 +208,9 @@ fig_time_series_geofacet = geofacet(
             color = :darkgreen, linewidth = 2
         )
         ax.title = data.state[1]
-    end,
-    link_axes = :both,  # Link both x- and y-axes for comparison
+    end;
+    missing_regions = :empty,             # Show empty plots for missing states
+    link_axes = :both,                    # Link axes for trend comparison
     figure_kwargs = (size = (1200, 800),),
     common_axis_kwargs = (
         titlesize = 14,
@@ -211,41 +220,49 @@ fig_time_series_geofacet = geofacet(
         ylabelsize = 12,
         xticklabelsize = 10,
         yticklabelsize = 10,
-    ),
-    func_kwargs = (missing_regions = :empty,)
+    )
 )
 fig_time_series_geofacet
 ```
 
-## Example 4 - regions that don't exist in the grid
+## Example 4 - Handling Invalid Region Codes
 
-If your data contains region codes that don't exist in the grid, you should receive an error, unless you set the `additional_regions` kwarg equal to `:warn`.
+When your data contains region codes that don't exist in the grid, GeoFacetMakie provides clear error handling options:
 
-```@repl
-# Create data with some states that don't exist in the grid
+- `additional_regions = :error` (default): Throws an error with helpful message
+- `additional_regions = :warn`: Issues a warning and continues with valid regions only
+
+```@example
+# Create data with some invalid region codes
 error_data = DataFrame(
     state = ["CA", "TX", "INVALID", "FAKE_STATE", "NY"],
     value = [1, 2, 3, 4, 5]
 )
 
-fig_additional_regions_geofacet = geofacet( # this errors
-    error_data, :state,
-    (gl, data; missing_regions, axis_kwargs...) -> begin
-        ax = Axis(gl[1, 1]; axis_kwargs...)
-        barplot!(ax, [1], data.value, color = :orange)
-        ax.title = data.state[1]
-    end;
-    additional_regions = :error
-)
+# This will error with a helpful message about invalid regions
+try
+    geofacet(
+        error_data, :state,
+        (gl, data; missing_regions, axis_kwargs...) -> begin
+            ax = Axis(gl[1, 1]; axis_kwargs...)
+            barplot!(ax, [1], data.value, color = :orange)
+            ax.title = data.state[1]
+        end;
+        additional_regions = :error  # Default behavior
+    )
+catch e
+    println("Error caught: ", e.msg)
+end
 
-fig_additional_regions_geofacet = geofacet( # This warns and continues
+# This will warn and continue with valid regions only
+fig_additional_regions_geofacet = geofacet(
     error_data, :state,
     (gl, data; missing_regions, axis_kwargs...) -> begin
         ax = Axis(gl[1, 1]; axis_kwargs...)
         barplot!(ax, [1], data.value, color = :orange)
         ax.title = data.state[1]
     end;
-    additional_regions = :warn
+    additional_regions = :warn      # Warn and continue
 )
 ```
 
@@ -253,35 +270,58 @@ fig_additional_regions_geofacet = geofacet( # This warns and continues
 fig_additional_regions_geofacet
 ```
 
-## Example 5 - forgetting `missing_regions`
+## Example 5 - Function Signature Requirements
 
-Your user function should accept the `missing_regions` kwarg (as well as handle it).
-If you do not specify it then you should receive an error warning you to rectify this.
-This is because the user function must provide the confirmation whether the necessary data for the plot exists and error if `missing_regions` is set to `:error`.
+!!! warning "Required Function Signature"
+    Your plotting function **must** accept a `missing_regions` keyword argument, even if you don't use it. This ensures proper error handling when regions are missing from your data.
 
-```@repl
-geofacet(
+The improved error handling will catch this common mistake and provide a clear error message:
+
+```@example
+# This function is missing the required `missing_regions` parameter
+function bad_plot_function!(gl, data; axis_kwargs...)
+    ax = Axis(gl[1, 1]; axis_kwargs...)
+    lines!(ax, data.year, data.population, color = :darkgreen, linewidth = 2)
+    ax.title = data.state[1]
+end
+
+# This will produce a clear error message
+try
+    geofacet(
+        time_series_data, :state,
+        bad_plot_function!;
+        missing_regions = :empty
+    )
+catch e
+    println("Error: ", e.msg)
+end
+
+# Correct function signature includes missing_regions
+function good_plot_function!(gl, data; missing_regions, axis_kwargs...)
+    ax = Axis(gl[1, 1]; axis_kwargs...)
+    lines!(ax, data.year, data.population, color = :darkgreen, linewidth = 2)
+    ax.title = data.state[1]
+end
+
+# This works correctly
+fig_correct = geofacet(
     time_series_data, :state,
-    (gl, data; axis_kwargs...) -> begin
-        ax = Axis(gl[1, 1]; axis_kwargs...)
-        lines!(
-            ax, data.year, data.population,
-            color = :darkgreen, linewidth = 2
-        )
-        ax.title = data.state[1]
-    end,
-    link_axes = :y,  # Link y-axes for comparison
-    figure_kwargs = (size = (1200, 800),),
-    common_axis_kwargs = (
-        titlesize = 14,
-        xlabel = "Year",
-        ylabel = "Population (M)",
-        xlabelsize = 12,
-        ylabelsize = 12,
-        xticklabelsize = 10,
-        yticklabelsize = 10,
-    ),
-    func_kwargs = (missing_regions = :empty,)
+    good_plot_function!;
+    missing_regions = :empty,
+    link_axes = :y,
+    figure_kwargs = (size = (800, 600),),
+    common_axis_kwargs = (xlabel = "Year", ylabel = "Population (M)")
 )
+```
 
+## Best Practices Summary
+
+!!! tip "Key Takeaways"
+    1. **Function Signature**: Always include `missing_regions` in your plotting function signature
+    2. **Error Handling**: Use `additional_regions = :warn` for exploratory analysis, `:error` for production
+    3. **Missing Data**: Choose appropriate `missing_regions` behavior (`:skip`, `:empty`, or `:error`)
+    4. **Axis Linking**: Use `link_axes` to enable easy comparison across facets
+    5. **Testing**: Create non-mutating wrapper functions to test your plotting logic first
+
+The improved validation and error handling in GeoFacetMakie helps catch common mistakes early and provides clear, actionable error messages to guide you toward the correct usage patterns.
 ```
